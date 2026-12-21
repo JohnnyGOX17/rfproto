@@ -315,7 +315,8 @@ def fft_intensity_plot(
 ):
     """Real-Time Spectrum Analyzer like FFT persistence plot
     Based on [tdsepsilon's post](https://teaandtechtime.com/python-intensity-graded-fft-plots/)
-    and [notebook code](https://github.com/Tschucker/Python-Intensity-Graded-FFT/blob/main/animated_plots/ig_fft_animation_qpsk.ipynb)"""
+    and [notebook code](https://github.com/Tschucker/Python-Intensity-Graded-FFT/blob/main/animated_plots/ig_fft_animation_qpsk.ipynb)
+    """
     num_ffts = int(np.floor(len(samples) / fft_len))
 
     fft_array = []
@@ -352,50 +353,46 @@ def fft_intensity_plot(
     return figure
 
 
+# Dark navy (low power) -> blue -> white (high power); CIELAB lightness rises ~linearly
+ice_cmap = mpl.colors.LinearSegmentedColormap.from_list(
+    "ice", ["#040b26", "#0f3b85", "#2a7fe0", "#93cdf9", "#ffffff"]
+)
+
+
 def spectrogram(
     x: np.ndarray,
     w: np.ndarray,
     fft_len: int,
     stride_len: int,
     dynamic_range_dbfs: float = -1.0,
-    cmap: str = "viridis",
+    cmap: typing.Union[str, mpl.colors.Colormap] = ice_cmap,
     figsize: tuple[int, int] = (12, 8),
     dpi: int = 300,
 ):
-    """Creates animated waterfall spectrogram using Short Time FFTs (STFTs). For static
-    image generation of spectrograms, see [SciPy Signal ShortTimeFFT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.ShortTimeFFT.html)
+    """Creates static waterfall spectrogram using Short Time FFTs (STFTs). See also
+    [SciPy Signal ShortTimeFFT](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.ShortTimeFFT.html)
     or [matplotlib specgram](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.specgram.html).
 
     Args:
         x: input time-domain signal
-        w: array of values to use as a window for each sliding window before taking the FFT
-        fft_len: length of FFT for each step of the STFT. When > window length, the FFT is zero-padded
-        stride_len: same as hop length, how many samples to stride after each step.
-        dynamic_range_dbfs: Given each pixel's power is derived from the dB (logarithmic) process of each STFT step, and that signals vary widely in SNR and noise floor characteristics, define the colormap's minimum value to be some dB below full-scale (dBFS). For example, if the maximum power value after STFT processing was 15 dB, `dynamic_range_dbfs = 10` would set the colormap minimum value to 5 dB. If not given (defaults to -1), the logic will default to setting the minimum to one standard deviation away from the max value.
-        cmap: matplotlib colormap
+        w: array of values to use as a window for each sliding window before taking the FFT. Window length sets frequency resolution (~`fs/len(w)`) and time resolution (~`len(w)/fs`)
+        fft_len: length of FFT for each step of the STFT. When > window length, the FFT is zero-padded, which only interpolates the spectrum and does not add resolution
+        stride_len: same as hop length, how many samples to stride after each step. Keep `<= len(w)` (e.g. 50-75% overlap) or samples between windows are skipped
+        dynamic_range_dbfs: Given each pixel's power is derived from the dB (logarithmic) process of each STFT step, and that signals vary widely in SNR and noise floor characteristics, define the colormap's minimum value to be some dB below full-scale (dBFS). For example, if the maximum power value after STFT processing was 15 dB, `dynamic_range_dbfs = 10` would set the colormap minimum value to 5 dB. If not given (defaults to -1), the minimum is set to the median pixel power, which estimates the noise floor when signals occupy less than half the time-frequency plane.
+        cmap: matplotlib colormap, defaults to blue-white `ice_cmap`. `"magma"` is a good black-purple-cream alternative
     """
-    # number of output rows in plot (e.g. number of history time steps)
-    num_rows = len(x) // stride_len
-
-    Y = np.zeros((num_rows, fft_len))
+    # one row per full window; trailing slices shorter than `w` are dropped
+    frames = np.lib.stride_tricks.sliding_window_view(x, len(w))[::stride_len]
+    Y = utils.mag_to_dB(np.fft.fftshift(np.fft.fft(frames * w, n=fft_len), axes=-1))
 
     plt.figure(figsize=figsize, dpi=dpi, frameon=False)
     plt.tight_layout()
     plt.axis("off")
 
-    idx = 0
-    for i in range(num_rows):
-        # apply window on each data slice at each step
-        slice = x[idx : idx + len(w)]
-        # TODO: Multiply window by +1/-1 to save on fftshift op
-        windowed_slice = slice * w
-        Y[i] = utils.mag_to_dB(np.fft.fftshift(np.fft.fft(windowed_slice, n=fft_len)))
-        idx += stride_len
-
     # set dynamic range
     vmax = Y.max()
     if dynamic_range_dbfs <= 0.0:
-        vmin = vmax - Y.std()
+        vmin = np.median(Y)
     else:
         vmin = vmax - dynamic_range_dbfs
     plt.imshow(Y, aspect="auto", cmap=cmap, vmin=vmin, vmax=vmax, interpolation="none")

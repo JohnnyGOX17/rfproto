@@ -58,7 +58,7 @@ A key feature of `rfproto` is dual floating-point and fixed-point implementation
 
 * Install editable local version (preferably within a [venv](https://john-gentile.com/kb/programming_languages/python.html#virtual-environments-venv)) with all optional packages for testing with `$ pip install --upgrade -e .[docs,test]` (add `--user` if not in `venv`).
 * Install pre-commit checks with `$ ln -sf ../../scripts/pre-commit ./.git/hooks/pre-commit`
-* Trigger GitHub action to publish to PyPI with a tagged commit (e.x. `git tag -am "test auto versioning" 0.0.2`) on `main` branch. Note versioning is also inferred from the git tag value, and this will only run on push on tag.
+* Release to PyPI: commit to `main`, then run `$ ./scripts/release.sh`. It tags `HEAD` with the next patch version (e.g. `0.0.21` -> `0.0.22`) and pushes `main` and the tag together. The tag push triggers the GitHub action that builds and publishes to PyPI, and the package version comes from the tag (`setuptools-git-versioning`). For a minor/major bump, pass the version explicitly: `$ ./scripts/release.sh 0.1.0 "optional message"`.
 
 ### Testing
 
