@@ -99,6 +99,11 @@ jobs:
       with:
         name: python-package-distributions
         path: dist/
+    # sigstore action v3.0.1 builds pydantic-core from source on 3.14 (PyO3 max is 3.13)
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
     - name: Sign the dists with Sigstore
       uses: sigstore/gh-action-sigstore-python@v3.0.1
       with:
